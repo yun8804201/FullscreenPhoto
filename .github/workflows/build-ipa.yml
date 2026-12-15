@@ -1,0 +1,74 @@
+name: Build Unsigned iOS IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "main" ]
+
+jobs:
+  build-ipa:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Generate Xcode project via Ruby xcodeproj
+        run: |
+          gem install xcodeproj --no-document
+          ruby -e '
+            require "xcodeproj"
+            project_path = "FullscreenPhoto.xcodeproj"
+            project = Xcodeproj::Project.new(project_path)
+            target = project.new_target(:application, "FullscreenPhoto", :ios, "17.0")
+
+            target.build_configurations.each do |config|
+              config.build_settings["PRODUCT_BUNDLE_IDENTIFIER"] = "com.example.fullscreenphoto"
+              config.build_settings["INFOPLIST_FILE"] = "FullscreenPhoto/Info.plist"
+              config.build_settings["ASSETCATALOG_COMPILER_APPICON_NAME"] = "AppIcon"
+              config.build_settings["CODE_SIGN_IDENTITY"] = ""
+              config.build_settings["CODE_SIGNING_REQUIRED"] = "NO"
+              config.build_settings["CODE_SIGNING_ALLOWED"] = "NO"
+              config.build_settings["TARGETED_DEVICE_FAMILY"] = "1"
+              config.build_settings["SWIFT_VERSION"] = "5.9"
+            end
+
+            group = project.main_group.find_subpath("FullscreenPhoto", true)
+            group.set_source_tree("<group>")
+
+            ["FullscreenPhotoApp.swift", "ContentView.swift", "Info.plist", "Assets.xcassets"].each do |file_name|
+              file_ref = group.new_reference(file_name)
+              unless file_name.end_with?(".plist") || file_name.end_with?(".xcassets")
+                target.add_file_references([file_ref])
+              end
+            end
+
+            resources_phase = target.resources_build_phase
+            assets_ref = group.files.find { |f| f.path == "Assets.xcassets" }
+            resources_phase.add_file_reference(assets_ref) if assets_ref
+
+            project.save
+          '
+
+      - name: Archive and package IPA
+        run: |
+          xcodebuild archive \
+            -project FullscreenPhoto.xcodeproj \
+            -scheme FullscreenPhoto \
+            -sdk iphoneos \
+            -configuration Release \
+            -archivePath build/FullscreenPhoto.xcarchive \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO
+
+          mkdir -p ipa_build/Payload
+          cp -R build/FullscreenPhoto.xcarchive/Products/Applications/FullscreenPhoto.app ipa_build/Payload/
+          cd ipa_build
+          zip -qry ../FullscreenPhoto.ipa Payload
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: FullscreenPhoto-ipa
+          path: FullscreenPhoto.ipa
