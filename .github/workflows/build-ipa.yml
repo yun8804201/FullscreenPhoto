@@ -15,6 +15,7 @@ jobs:
 
       - name: Ensure Assets.xcassets and AppIcon exist
         run: |
+          set -e
           ICON_DIR="FullscreenPhoto/Assets.xcassets/AppIcon.appiconset"
           ICON_PATH="$ICON_DIR/AppIcon.png"
           mkdir -p "$ICON_DIR"
@@ -45,21 +46,15 @@ jobs:
           }
           EOF
 
-          if [ ! -f "$ICON_PATH" ]; then
-            echo "AppIcon.png not found in repo, generating default 1024x1024 icon..."
-            python3 -c '
-from PIL import Image, ImageDraw
-img = Image.new("RGB", (1024, 1024), (20, 20, 24))
-draw = ImageDraw.Draw(img)
-draw.rounded_rectangle([180, 180, 844, 844], radius=180, fill=(255, 255, 255))
-img.save("'"$ICON_PATH"'", "PNG")
-' || sips -s format png -z 1024 1024 /System/Library/CoreServices/CoreTypes.bundle/Contents/Resources/GenericApplicationIcon.icns --out "$ICON_PATH"
-          else
+          if [ -f "$ICON_PATH" ]; then
             sips -s format png -z 1024 1024 "$ICON_PATH" --out "$ICON_PATH"
+          else
+            sips -s format png -z 1024 1024 /System/Library/CoreServices/CoreTypes.bundle/Contents/Resources/GenericApplicationIcon.icns --out "$ICON_PATH"
           fi
 
       - name: Generate Xcode project via Ruby xcodeproj
         run: |
+          set -e
           gem install xcodeproj --no-document
           ruby -e '
             require "xcodeproj"
@@ -103,6 +98,7 @@ img.save("'"$ICON_PATH"'", "PNG")
 
       - name: Archive and package IPA
         run: |
+          set -e
           xcodebuild archive \
             -project FullscreenPhoto.xcodeproj \
             -scheme FullscreenPhoto \
