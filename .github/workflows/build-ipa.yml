@@ -13,6 +13,68 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Normalize project directory layout
+        run: |
+          set -e
+          mkdir -p FullscreenPhoto/Assets.xcassets/AppIcon.appiconset
+
+          # 若存在嵌套的 FullscreenPhoto/FullscreenPhoto 目录，则把里面的文件合并到 FullscreenPhoto/
+          if [ -d "FullscreenPhoto/FullscreenPhoto" ]; then
+            cp -Rn FullscreenPhoto/FullscreenPhoto/* FullscreenPhoto/ 2>/dev/null || true
+            rm -rf FullscreenPhoto/FullscreenPhoto
+          fi
+
+          # 兼容图标被上传在常见路径的情况
+          if [ ! -f "FullscreenPhoto/Assets.xcassets/AppIcon.appiconset/AppIcon.png" ]; then
+            for candidate in \
+              "AppIcon.png" \
+              "FullscreenPhoto/AppIcon.png" \
+              "FullscreenPhoto/Assets.xcassets/AppIcon.png" \
+              "FullscreenPhoto/Assets.xcassets/AppIcon.appiconset/AppIcon.png"
+            do
+              if [ -f "$candidate" ]; then
+                cp "$candidate" "FullscreenPhoto/Assets.xcassets/AppIcon.appiconset/AppIcon.png"
+                break
+              fi
+            done
+          fi
+
+          cat << 'EOF' > "FullscreenPhoto/Assets.xcassets/Contents.json"
+          {
+            "info" : {
+              "author" : "xcode",
+              "version" : 1
+            }
+          }
+          EOF
+
+          cat << 'EOF' > "FullscreenPhoto/Assets.xcassets/AppIcon.appiconset/Contents.json"
+          {
+            "images" : [
+              {
+                "filename" : "AppIcon.png",
+                "idiom" : "universal",
+                "platform" : "ios",
+                "size" : "1024x1024"
+              }
+            ],
+            "info" : {
+              "author" : "xcode",
+              "version" : 1
+            }
+          }
+          EOF
+
+          ICON_PATH="FullscreenPhoto/Assets.xcassets/AppIcon.appiconset/AppIcon.png"
+          if [ -f "$ICON_PATH" ]; then
+            sips -s format png -z 1024 1024 "$ICON_PATH" --out "$ICON_PATH"
+          else
+            sips -s format png -z 1024 1024 /System/Library/CoreServices/CoreTypes.bundle/Contents/Resources/GenericApplicationIcon.icns --out "$ICON_PATH"
+          fi
+
+          ls -la FullscreenPhoto
+          ls -la FullscreenPhoto/Assets.xcassets/AppIcon.appiconset
+
       - name: Generate Xcode project via Ruby xcodeproj
         run: |
           set -e
@@ -60,48 +122,6 @@ jobs:
       - name: Archive and package IPA
         run: |
           set -e
-          pwd
-          ls -la
-          ls -la FullscreenPhoto || true
-
-          ICON_DIR="FullscreenPhoto/Assets.xcassets/AppIcon.appiconset"
-          ICON_PATH="$ICON_DIR/AppIcon.png"
-          mkdir -p "$ICON_DIR"
-
-          cat << 'EOF' > "FullscreenPhoto/Assets.xcassets/Contents.json"
-          {
-            "info" : {
-              "author" : "xcode",
-              "version" : 1
-            }
-          }
-          EOF
-
-          cat << 'EOF' > "$ICON_DIR/Contents.json"
-          {
-            "images" : [
-              {
-                "filename" : "AppIcon.png",
-                "idiom" : "universal",
-                "platform" : "ios",
-                "size" : "1024x1024"
-              }
-            ],
-            "info" : {
-              "author" : "xcode",
-              "version" : 1
-            }
-          }
-          EOF
-
-          if [ -f "$ICON_PATH" ]; then
-            sips -s format png -z 1024 1024 "$ICON_PATH" --out "$ICON_PATH"
-          else
-            sips -s format png -z 1024 1024 /System/Library/CoreServices/CoreTypes.bundle/Contents/Resources/GenericApplicationIcon.icns --out "$ICON_PATH"
-          fi
-
-          ls -la "$ICON_DIR"
-
           xcodebuild archive \
             -project FullscreenPhoto.xcodeproj \
             -scheme FullscreenPhoto \
