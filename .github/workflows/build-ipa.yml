@@ -13,6 +13,51 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Ensure Assets.xcassets and AppIcon exist
+        run: |
+          ICON_DIR="FullscreenPhoto/Assets.xcassets/AppIcon.appiconset"
+          ICON_PATH="$ICON_DIR/AppIcon.png"
+          mkdir -p "$ICON_DIR"
+
+          cat << 'EOF' > "FullscreenPhoto/Assets.xcassets/Contents.json"
+          {
+            "info" : {
+              "author" : "xcode",
+              "version" : 1
+            }
+          }
+          EOF
+
+          cat << 'EOF' > "$ICON_DIR/Contents.json"
+          {
+            "images" : [
+              {
+                "filename" : "AppIcon.png",
+                "idiom" : "universal",
+                "platform" : "ios",
+                "size" : "1024x1024"
+              }
+            ],
+            "info" : {
+              "author" : "xcode",
+              "version" : 1
+            }
+          }
+          EOF
+
+          if [ ! -f "$ICON_PATH" ]; then
+            echo "AppIcon.png not found in repo, generating default 1024x1024 icon..."
+            python3 -c '
+from PIL import Image, ImageDraw
+img = Image.new("RGB", (1024, 1024), (20, 20, 24))
+draw = ImageDraw.Draw(img)
+draw.rounded_rectangle([180, 180, 844, 844], radius=180, fill=(255, 255, 255))
+img.save("'"$ICON_PATH"'", "PNG")
+' || sips -s format png -z 1024 1024 /System/Library/CoreServices/CoreTypes.bundle/Contents/Resources/GenericApplicationIcon.icns --out "$ICON_PATH"
+          else
+            sips -s format png -z 1024 1024 "$ICON_PATH" --out "$ICON_PATH"
+          fi
+
       - name: Generate Xcode project via Ruby xcodeproj
         run: |
           gem install xcodeproj --no-document
@@ -31,6 +76,7 @@ jobs:
               config.build_settings["CODE_SIGNING_ALLOWED"] = "NO"
               config.build_settings["TARGETED_DEVICE_FAMILY"] = "1"
               config.build_settings["SWIFT_VERSION"] = "5.9"
+              config.build_settings["GENERATE_INFOPLIST_FILE"] = "NO"
             end
 
             group = project.main_group.find_subpath("FullscreenPhoto", true)
@@ -46,6 +92,11 @@ jobs:
             resources_phase = target.resources_build_phase
             assets_ref = group.files.find { |f| f.path == "Assets.xcassets" }
             resources_phase.add_file_reference(assets_ref) if assets_ref
+
+            scheme = Xcodeproj::XCScheme.new
+            scheme.add_build_target(target)
+            scheme.set_launch_target(target)
+            scheme.save_as(project_path, "FullscreenPhoto", true)
 
             project.save
           '
