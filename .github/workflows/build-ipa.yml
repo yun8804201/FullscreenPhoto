@@ -13,45 +13,6 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Ensure Assets.xcassets and AppIcon exist
-        run: |
-          set -e
-          ICON_DIR="FullscreenPhoto/Assets.xcassets/AppIcon.appiconset"
-          ICON_PATH="$ICON_DIR/AppIcon.png"
-          mkdir -p "$ICON_DIR"
-
-          cat << 'EOF' > "FullscreenPhoto/Assets.xcassets/Contents.json"
-          {
-            "info" : {
-              "author" : "xcode",
-              "version" : 1
-            }
-          }
-          EOF
-
-          cat << 'EOF' > "$ICON_DIR/Contents.json"
-          {
-            "images" : [
-              {
-                "filename" : "AppIcon.png",
-                "idiom" : "universal",
-                "platform" : "ios",
-                "size" : "1024x1024"
-              }
-            ],
-            "info" : {
-              "author" : "xcode",
-              "version" : 1
-            }
-          }
-          EOF
-
-          if [ -f "$ICON_PATH" ]; then
-            sips -s format png -z 1024 1024 "$ICON_PATH" --out "$ICON_PATH"
-          else
-            sips -s format png -z 1024 1024 /System/Library/CoreServices/CoreTypes.bundle/Contents/Resources/GenericApplicationIcon.icns --out "$ICON_PATH"
-          fi
-
       - name: Generate Xcode project via Ruby xcodeproj
         run: |
           set -e
@@ -99,6 +60,48 @@ jobs:
       - name: Archive and package IPA
         run: |
           set -e
+          pwd
+          ls -la
+          ls -la FullscreenPhoto || true
+
+          ICON_DIR="FullscreenPhoto/Assets.xcassets/AppIcon.appiconset"
+          ICON_PATH="$ICON_DIR/AppIcon.png"
+          mkdir -p "$ICON_DIR"
+
+          cat << 'EOF' > "FullscreenPhoto/Assets.xcassets/Contents.json"
+          {
+            "info" : {
+              "author" : "xcode",
+              "version" : 1
+            }
+          }
+          EOF
+
+          cat << 'EOF' > "$ICON_DIR/Contents.json"
+          {
+            "images" : [
+              {
+                "filename" : "AppIcon.png",
+                "idiom" : "universal",
+                "platform" : "ios",
+                "size" : "1024x1024"
+              }
+            ],
+            "info" : {
+              "author" : "xcode",
+              "version" : 1
+            }
+          }
+          EOF
+
+          if [ -f "$ICON_PATH" ]; then
+            sips -s format png -z 1024 1024 "$ICON_PATH" --out "$ICON_PATH"
+          else
+            sips -s format png -z 1024 1024 /System/Library/CoreServices/CoreTypes.bundle/Contents/Resources/GenericApplicationIcon.icns --out "$ICON_PATH"
+          fi
+
+          ls -la "$ICON_DIR"
+
           xcodebuild archive \
             -project FullscreenPhoto.xcodeproj \
             -scheme FullscreenPhoto \
